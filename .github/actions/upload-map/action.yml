@@ -1,0 +1,77 @@
+name: Upload RN-OTel source map
+description: >-
+  Uploads a React Native source map for the RN-OTel symbolication middleware.
+  Authenticates to the middleware with a GitHub Actions OIDC (workload identity)
+  token to obtain a presigned URL, then PUTs the map straight to object storage
+  — so large maps never transit the middleware. No shared secret is required.
+
+inputs:
+  middleware-url:
+    description: Base URL of the RN-OTel middleware (e.g. https://otel.example.com).
+    required: true
+  app:
+    description: App identifier; must match the OTLP `service.name` the app reports.
+    required: true
+  platform:
+    description: App platform, "ios" or "android".
+    required: true
+  version:
+    description: App version the map belongs to (e.g. 1.0.4).
+    required: true
+  map-file:
+    description: Path to the Metro source map (e.g. build/main.jsbundle.map).
+    required: true
+  audience:
+    description: OIDC audience; must match the middleware's OIDC_AUDIENCE.
+    required: false
+    default: rn-otel-map-upload
+
+runs:
+  using: composite
+  steps:
+    - name: Upload source map via presigned URL
+      shell: bash
+      env:
+        MIDDLEWARE_URL: ${{ inputs.middleware-url }}
+        APP: ${{ inputs.app }}
+        PLATFORM: ${{ inputs.platform }}
+        VERSION: ${{ inputs.version }}
+        MAP_FILE: ${{ inputs.map-file }}
+        AUDIENCE: ${{ inputs.audience }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+          echo "::error::OIDC not available. Add 'permissions: id-token: write' to the job." >&2
+          exit 1
+        fi
+        if [ ! -f "${MAP_FILE}" ]; then
+          echo "::error::Map file not found: ${MAP_FILE}" >&2
+          exit 1
+        fi
+
+        echo "Requesting OIDC token (audience=${AUDIENCE})…"
+        ID_TOKEN=$(curl -sS \
+          -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" | jq -r '.value')
+        if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
+          echo "::error::Failed to obtain OIDC token." >&2
+          exit 1
+        fi
+
+        echo "Requesting presigned upload URL for ${APP}/${PLATFORM}/${VERSION}…"
+        UPLOAD_URL=$(curl --fail --show-error --silent \
+          -X POST "${MIDDLEWARE_URL%/}/api/upload-url" \
+          -H "Authorization: Bearer ${ID_TOKEN}" \
+          -H "x-app-name: ${APP}" \
+          -H "x-app-version: ${VERSION}" \
+          -H "x-app-platform: ${PLATFORM}" | jq -r '.url')
+        if [ -z "${UPLOAD_URL}" ] || [ "${UPLOAD_URL}" = "null" ]; then
+          echo "::error::Middleware did not return an upload URL." >&2
+          exit 1
+        fi
+
+        echo "PUTting ${MAP_FILE} to object storage…"
+        curl --fail --show-error --silent -X PUT --upload-file "${MAP_FILE}" "${UPLOAD_URL}"
+
+        echo "Uploaded ${APP}/${PLATFORM}/${VERSION}."

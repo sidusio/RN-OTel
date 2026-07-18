@@ -1,0 +1,22 @@
+{
+  "name": "rn-otel",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun index.ts",
+    "dev": "bun --hot index.ts",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "jose": "^6.2.3",
+    "lru-cache": "^11.5.2",
+    "source-map": "^0.7.6"
+  }
+}

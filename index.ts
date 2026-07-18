@@ -1,0 +1,88 @@
+// RN-OTel Symbolication Middleware — Bun entry point.
+//
+// Exposes two responsibilities on one port:
+//   * POST /api/upload-url  — authenticated; hands CI a presigned URL to PUT a
+//     source map straight to object storage (large bodies never hit us).
+//   * POST /v1/{logs,traces} — public OTLP ingestion, symbolicated then
+//     forwarded to OpenObserve.
+
+import { config } from "./src/config";
+import { verifyUploadAuth } from "./src/auth";
+import { storage } from "./src/storage";
+import { symbolicatePayload, type OtlpPayload } from "./src/otlp";
+import { forward } from "./src/forward";
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+// --- CI/CD source-map upload (presigned) ------------------------------------
+
+async function handleUploadUrl(req: Request): Promise<Response> {
+  const auth = await verifyUploadAuth(req.headers.get("authorization"));
+  if (!auth.ok) {
+    return json({ error: "unauthorized", reason: auth.reason }, 401);
+  }
+
+  const app = req.headers.get("x-app-name");
+  const version = req.headers.get("x-app-version");
+  const platform = req.headers.get("x-app-platform");
+  if (!app || !version || !platform) {
+    return json(
+      { error: "x-app-name, x-app-version and x-app-platform headers are required" },
+      400,
+    );
+  }
+  if (platform !== "ios" && platform !== "android") {
+    return json({ error: "x-app-platform must be 'ios' or 'android'" }, 400);
+  }
+
+  const upload = storage.presignUpload(app, platform, version, config.uploadUrlTtl);
+
+  // No cache purge here — uploads land in object storage without notifying us,
+  // so freshness is bounded by the cache TTL instead.
+  return json(upload, 200);
+}
+
+// --- OTLP ingestion ---------------------------------------------------------
+
+async function handleIngest(req: Request, signal: "logs" | "traces"): Promise<Response> {
+  let payload: OtlpPayload;
+  try {
+    payload = (await req.json()) as OtlpPayload;
+  } catch {
+    return json({ error: "invalid JSON body" }, 400);
+  }
+
+  let symbolicated = 0;
+  try {
+    symbolicated = await symbolicatePayload(payload);
+  } catch (err) {
+    // Never drop telemetry because symbolication failed — forward as-is.
+    console.error("symbolication error:", err);
+  }
+
+  const resp = await forward(signal, payload, req.headers.get("authorization"));
+  if (!resp.ok) {
+    console.error(`openobserve ${signal} responded ${resp.status}: ${await resp.text()}`);
+  }
+  return json({ ok: resp.ok, symbolicated }, resp.ok ? 202 : 502);
+}
+
+// --- Server -----------------------------------------------------------------
+
+const server = Bun.serve({
+  port: config.port,
+  routes: {
+    "/health": () => json({ ok: true }),
+    "/api/upload-url": { POST: handleUploadUrl },
+    "/v1/logs": { POST: (req) => handleIngest(req, "logs") },
+    "/v1/traces": { POST: (req) => handleIngest(req, "traces") },
+  },
+  fetch: () => json({ error: "not found" }, 404),
+});
+
+console.log(`rn-otel middleware listening on :${server.port}`);
