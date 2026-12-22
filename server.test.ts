@@ -25,6 +25,7 @@ beforeAll(async () => {
     env: {
       PATH: process.env.PATH,
       PORT: "0",
+      MAX_BODY_SIZE: "1000",
       ALLOWED_APPS: "my-app",
       S3_BUCKET: "test-bucket",
       OIDC_ALLOWED_OWNERS: "my-org",
@@ -86,5 +87,10 @@ test("rejects bodies that aren't OTLP", async () => {
   for (const body of [null, { resourceLogs: 1 }, { resourceLogs: [null] }]) {
     expect((await post("/v1/logs", body)).status).toBe(400);
   }
+  expect(received).toEqual([]);
+});
+
+test("rejects requests over the size limit", async () => {
+  expect((await post("/v1/logs", logs("my-app", "x".repeat(1000)))).status).toBe(413);
   expect(received).toEqual([]);
 });

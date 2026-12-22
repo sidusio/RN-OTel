@@ -35,6 +35,8 @@ const bucket = env.S3_BUCKET;
 export const config = {
   port: Number(env.PORT ?? 4318),
   allowedApps,
+  // Largest telemetry request accepted (bytes).
+  maxBodySize: Number(env.MAX_BODY_SIZE ?? 1024 * 1024),
   cacheMax: Number(env.CACHE_MAX ?? 32),
   // How long a parsed map stays cached before it's re-read from storage
   // (seconds). Bounds staleness after a re-upload without any explicit purge.

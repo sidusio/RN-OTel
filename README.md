@@ -51,6 +51,7 @@ bun run dev            # hot-reload, or: bun run start
 | --- | --- |
 | `PORT` | Listen port (default `4318`). |
 | `ALLOWED_APPS` | `service.name` of each app that may send telemetry (comma-sep). **Required.** |
+| `MAX_BODY_SIZE` | Largest telemetry request accepted, bytes (default 1 MiB). |
 | `CACHE_MAX` | Max parsed maps kept in memory (default `32`). |
 | `CACHE_TTL` | Cached map lifetime before re-read, seconds (default `300`). |
 | `UPLOAD_URL_TTL` | Presigned upload URL lifetime, seconds (default `300`). |

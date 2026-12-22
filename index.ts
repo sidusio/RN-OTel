@@ -81,6 +81,7 @@ async function handleIngest(req: Request, signal: "logs" | "traces"): Promise<Re
 
 const server = Bun.serve({
   port: config.port,
+  maxRequestBodySize: config.maxBodySize,
   routes: {
     "/health": () => json({ ok: true }),
     "/api/upload-url": { POST: handleUploadUrl },
