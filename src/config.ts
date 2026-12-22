@@ -58,8 +58,9 @@ export const config = {
   },
 
   // Downstream OpenObserve OTLP base URL, e.g. https://oo.example.com/api/default
-  // The client's own Authorization header is forwarded through on ingest.
   openobserveUrl: required("OPENOBSERVE_URL").replace(/\/$/, ""),
+  // An organisation ingestion token (o2oi_…): it can write to any stream, but not read.
+  openobserveToken: required("OPENOBSERVE_TOKEN"),
 } as const;
 
 export type Config = typeof config;

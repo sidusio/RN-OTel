@@ -65,7 +65,7 @@ async function handleIngest(req: Request, signal: "logs" | "traces"): Promise<Re
     console.error("symbolication error:", err);
   }
 
-  const resp = await forward(signal, payload, req.headers.get("authorization"));
+  const resp = await forward(signal, payload);
   if (!resp.ok) {
     console.error(`openobserve ${signal} responded ${resp.status}: ${await resp.text()}`);
   }
