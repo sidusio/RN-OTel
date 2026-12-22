@@ -25,6 +25,7 @@ beforeAll(async () => {
     env: {
       PATH: process.env.PATH,
       PORT: "0",
+      ALLOWED_APPS: "my-app",
       S3_BUCKET: "test-bucket",
       OIDC_ALLOWED_OWNERS: "my-org",
       OPENOBSERVE_URL: `http://localhost:${openobserve.port}/api/default`,
@@ -70,4 +71,20 @@ test("forwards with its own token, whatever the client sends", async () => {
       body: logs("my-app"),
     },
   ]);
+});
+
+test("rejects telemetry that isn't from an allowed app", async () => {
+  const mixed = { resourceLogs: [...logs("my-app").resourceLogs, ...logs("other").resourceLogs] };
+
+  for (const body of [logs("other"), mixed, {}]) {
+    expect((await post("/v1/logs", body)).status).toBe(403);
+  }
+  expect(received).toEqual([]);
+});
+
+test("rejects bodies that aren't OTLP", async () => {
+  for (const body of [null, { resourceLogs: 1 }, { resourceLogs: [null] }]) {
+    expect((await post("/v1/logs", body)).status).toBe(400);
+  }
+  expect(received).toEqual([]);
 });

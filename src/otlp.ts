@@ -88,6 +88,15 @@ function resourceInfo(resource: Resource | undefined): BuildInfo {
   };
 }
 
+/** Whether every resource in the payload names an allowed app. False if there are none. */
+export function isFromAllowedApp(payload: OtlpPayload, allowedApps: readonly string[]): boolean {
+  const resources = [...(payload.resourceSpans ?? []), ...(payload.resourceLogs ?? [])];
+  return (
+    resources.length > 0 &&
+    resources.every(({ resource }) => allowedApps.includes(resourceInfo(resource).app ?? ""))
+  );
+}
+
 const STACK_KEY = "exception.stacktrace";
 
 /**

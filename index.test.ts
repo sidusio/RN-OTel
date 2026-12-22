@@ -4,6 +4,7 @@ import { SourceMapGenerator } from "source-map";
 // Required env must exist before the config/storage modules are imported.
 process.env.OPENOBSERVE_URL ??= "https://example.invalid/api/default";
 process.env.OPENOBSERVE_TOKEN ??= "o2oi_test";
+process.env.ALLOWED_APPS ??= "my-app";
 process.env.OIDC_ALLOWED_REPOSITORIES ??= "my-org/app";
 process.env.S3_BUCKET ??= "test-bucket";
 

@@ -35,7 +35,9 @@ original payload is forwarded unchanged.
   to start. Defaults target GitHub Actions; override `OIDC_*` for any issuer.
 - **Ingestion** is open: a key shipped in an app can be extracted, so it wouldn't
   keep anyone out. The middleware holds an OpenObserve ingestion token, which can
-  write to any stream but not read, and only exposes logs and traces.
+  write to any stream but not read, and only exposes logs and traces. Telemetry
+  whose `service.name` isn't in `ALLOWED_APPS` is rejected, which stops stray
+  traffic but not someone who knows the name.
 
 ## Setup
 
@@ -48,6 +50,7 @@ bun run dev            # hot-reload, or: bun run start
 | Env var | Purpose |
 | --- | --- |
 | `PORT` | Listen port (default `4318`). |
+| `ALLOWED_APPS` | `service.name` of each app that may send telemetry (comma-sep). **Required.** |
 | `CACHE_MAX` | Max parsed maps kept in memory (default `32`). |
 | `CACHE_TTL` | Cached map lifetime before re-read, seconds (default `300`). |
 | `UPLOAD_URL_TTL` | Presigned upload URL lifetime, seconds (default `300`). |
