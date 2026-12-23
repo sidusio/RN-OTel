@@ -1,12 +1,13 @@
 // Runs the real server against a fake OpenObserve.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 
-const received: { path: string; authorization: string | null; body: any }[] = [];
+const received: { path: string; stream: string | null; authorization: string | null; body: any }[] = [];
 const openobserve = Bun.serve({
   port: 0,
   async fetch(req) {
     received.push({
       path: new URL(req.url).pathname,
+      stream: req.headers.get("stream-name"),
       authorization: req.headers.get("authorization"),
       body: await req.json(),
     });
@@ -26,7 +27,7 @@ beforeAll(async () => {
       PATH: process.env.PATH,
       PORT: "0",
       MAX_BODY_SIZE: "1000",
-      ALLOWED_APPS: "my-app",
+      ALLOWED_APPS: "my-app,my-other-app",
       S3_BUCKET: "test-bucket",
       OIDC_ALLOWED_OWNERS: "my-org",
       OPENOBSERVE_URL: `http://localhost:${openobserve.port}/api/default`,
@@ -61,23 +62,26 @@ function logs(app: string, body = "hello") {
 const post = (path: string, body: unknown, headers = {}) =>
   fetch(url + path, { method: "POST", body: JSON.stringify(body), headers });
 
-test("forwards with its own token, whatever the client sends", async () => {
+test("forwards to the app's stream with its own token, whatever the client sends", async () => {
   const response = await post("/v1/logs", logs("my-app"), { authorization: "Basic client" });
 
   expect(response.status).toBe(202);
   expect(received).toEqual([
     {
       path: "/api/default/v1/logs",
+      stream: "my-app",
       authorization: `Basic ${btoa("rn-otel:o2oi_secret")}`,
       body: logs("my-app"),
     },
   ]);
 });
 
-test("rejects telemetry that isn't from an allowed app", async () => {
+test("rejects telemetry that isn't from one allowed app", async () => {
   const mixed = { resourceLogs: [...logs("my-app").resourceLogs, ...logs("other").resourceLogs] };
 
-  for (const body of [logs("other"), mixed, {}]) {
+  const twoApps = { resourceLogs: [...logs("my-app").resourceLogs, ...logs("my-other-app").resourceLogs] };
+
+  for (const body of [logs("other"), mixed, twoApps, {}]) {
     expect((await post("/v1/logs", body)).status).toBe(403);
   }
   expect(received).toEqual([]);

@@ -88,13 +88,11 @@ function resourceInfo(resource: Resource | undefined): BuildInfo {
   };
 }
 
-/** Whether every resource in the payload names an allowed app. False if there are none. */
-export function isFromAllowedApp(payload: OtlpPayload, allowedApps: readonly string[]): boolean {
+/** The allowed app that every resource in the payload names. Undefined if there is no such app. */
+export function allowedApp(payload: OtlpPayload, allowedApps: readonly string[]): string | undefined {
   const resources = [...(payload.resourceSpans ?? []), ...(payload.resourceLogs ?? [])];
-  return (
-    resources.length > 0 &&
-    resources.every(({ resource }) => allowedApps.includes(resourceInfo(resource).app ?? ""))
-  );
+  const [app, ...others] = new Set(resources.map(({ resource }) => resourceInfo(resource).app));
+  return app && others.length === 0 && allowedApps.includes(app) ? app : undefined;
 }
 
 const STACK_KEY = "exception.stacktrace";
