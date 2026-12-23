@@ -28,11 +28,11 @@ async function handleUploadUrl(req: Request): Promise<Response> {
   }
 
   const app = req.headers.get("x-app-name");
-  const version = req.headers.get("x-app-version");
+  const bundleId = req.headers.get("x-bundle-id");
   const platform = req.headers.get("x-app-platform");
-  if (!app || !version || !platform) {
+  if (!app || !bundleId || !platform) {
     return json(
-      { error: "x-app-name, x-app-version and x-app-platform headers are required" },
+      { error: "x-app-name, x-bundle-id and x-app-platform headers are required" },
       400,
     );
   }
@@ -40,7 +40,7 @@ async function handleUploadUrl(req: Request): Promise<Response> {
     return json({ error: "x-app-platform must be 'ios' or 'android'" }, 400);
   }
 
-  const upload = storage.presignUpload(app, platform, version, config.uploadUrlTtl);
+  const upload = storage.presignUpload(app, platform, bundleId, config.uploadUrlTtl);
 
   // No cache purge here — uploads land in object storage without notifying us,
   // so freshness is bounded by the cache TTL instead.

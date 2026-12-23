@@ -16,45 +16,45 @@ const cache = new LRUCache<string, SourceMapConsumer>({
   max: config.cacheMax,
   ttl: config.cacheTtl * 1000,
   // Expire entries on their own timer (not just on access) so stale consumers
-  // are freed even when a version stops erroring.
+  // are freed even when a bundle stops erroring.
   ttlAutopurge: true,
   dispose: (consumer) => consumer.destroy(),
 });
 
 // De-duplicate concurrent loads for the same key so a burst of errors on a
-// fresh version only reads/parses the map once.
+// fresh bundle only reads/parses the map once.
 const inflight = new Map<string, Promise<SourceMapConsumer | null>>();
 
 async function load(
   app: string,
   platform: string,
-  version: string,
+  bundleId: string,
   store: MapStorage,
 ): Promise<SourceMapConsumer | null> {
-  const raw = await store.get(app, platform, version);
+  const raw = await store.get(app, platform, bundleId);
   if (!raw) return null;
   return new SourceMapConsumer(JSON.parse(raw));
 }
 
 /**
- * Returns a ready `SourceMapConsumer` for the app/platform/version, or null if
+ * Returns a ready `SourceMapConsumer` for the app/platform/bundle, or null if
  * no map has been uploaded. Consumers are owned by the cache — do not destroy
  * the returned instance.
  */
 export async function getConsumer(
   app: string,
   platform: string,
-  version: string,
+  bundleId: string,
   store: MapStorage = storage,
 ): Promise<SourceMapConsumer | null> {
-  const key = mapKey(app, platform, version);
+  const key = mapKey(app, platform, bundleId);
 
   const cached = cache.get(key);
   if (cached) return cached;
 
   let pending = inflight.get(key);
   if (!pending) {
-    pending = load(app, platform, version, store).finally(() => inflight.delete(key));
+    pending = load(app, platform, bundleId, store).finally(() => inflight.delete(key));
     inflight.set(key, pending);
   }
 

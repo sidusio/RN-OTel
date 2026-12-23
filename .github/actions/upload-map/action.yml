@@ -15,8 +15,8 @@ inputs:
   platform:
     description: App platform, "ios" or "android".
     required: true
-  version:
-    description: App version the map belongs to (e.g. 1.0.4).
+  bundle-id:
+    description: ID of the bundle the map belongs to; must match the `bundle.id` the app reports.
     required: true
   map-file:
     description: Path to the Metro source map (e.g. build/main.jsbundle.map).
@@ -35,7 +35,7 @@ runs:
         MIDDLEWARE_URL: ${{ inputs.middleware-url }}
         APP: ${{ inputs.app }}
         PLATFORM: ${{ inputs.platform }}
-        VERSION: ${{ inputs.version }}
+        BUNDLE_ID: ${{ inputs.bundle-id }}
         MAP_FILE: ${{ inputs.map-file }}
         AUDIENCE: ${{ inputs.audience }}
       run: |
@@ -59,12 +59,12 @@ runs:
           exit 1
         fi
 
-        echo "Requesting presigned upload URL for ${APP}/${PLATFORM}/${VERSION}…"
+        echo "Requesting presigned upload URL for ${APP}/${PLATFORM}/${BUNDLE_ID}…"
         UPLOAD_URL=$(curl --fail --show-error --silent \
           -X POST "${MIDDLEWARE_URL%/}/api/upload-url" \
           -H "Authorization: Bearer ${ID_TOKEN}" \
           -H "x-app-name: ${APP}" \
-          -H "x-app-version: ${VERSION}" \
+          -H "x-bundle-id: ${BUNDLE_ID}" \
           -H "x-app-platform: ${PLATFORM}" | jq -r '.url')
         if [ -z "${UPLOAD_URL}" ] || [ "${UPLOAD_URL}" = "null" ]; then
           echo "::error::Middleware did not return an upload URL." >&2
@@ -74,4 +74,4 @@ runs:
         echo "PUTting ${MAP_FILE} to object storage…"
         curl --fail --show-error --silent -X PUT --upload-file "${MAP_FILE}" "${UPLOAD_URL}"
 
-        echo "Uploaded ${APP}/${PLATFORM}/${VERSION}."
+        echo "Uploaded ${APP}/${PLATFORM}/${BUNDLE_ID}."

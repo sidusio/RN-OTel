@@ -7,13 +7,16 @@
 import { S3Client } from "bun";
 import { config } from "./config";
 
-/** Deterministic key for an app build: `[app]/[platform]/[version]`. */
-export function mapKey(app: string, platform: string, version: string): string {
-  return `${app}/${platform}/${version}`;
+/**
+ * Deterministic key for a bundle: `[app]/[platform]/[bundleId]`. Not the app version, which
+ * over-the-air updates share with the build they update.
+ */
+export function mapKey(app: string, platform: string, bundleId: string): string {
+  return `${app}/${platform}/${bundleId}`;
 }
 
 export interface PresignedUpload {
-  /** Deterministic storage key, `[app]/[platform]/[version]`. */
+  /** Deterministic storage key, `[app]/[platform]/[bundleId]`. */
   key: string;
   /** Presigned PUT URL CI uploads the raw `.map` bytes to. */
   url: string;
@@ -23,9 +26,9 @@ export interface PresignedUpload {
 
 export interface MapStorage {
   /** Return the raw source-map JSON string, or null if not stored. */
-  get(app: string, platform: string, version: string): Promise<string | null>;
-  /** Whether a map exists for the given app/platform/version. */
-  has(app: string, platform: string, version: string): Promise<boolean>;
+  get(app: string, platform: string, bundleId: string): Promise<string | null>;
+  /** Whether a map exists for the given app/platform/bundle. */
+  has(app: string, platform: string, bundleId: string): Promise<boolean>;
   /**
    * Mint a presigned URL CI can PUT a map to directly, keeping large uploads
    * off the middleware.
@@ -33,7 +36,7 @@ export interface MapStorage {
   presignUpload(
     app: string,
     platform: string,
-    version: string,
+    bundleId: string,
     expiresIn: number,
   ): PresignedUpload;
 }
@@ -57,31 +60,31 @@ export class S3MapStorage implements MapStorage {
     });
   }
 
-  private key(app: string, platform: string, version: string): string {
-    return `${this.prefix}${mapKey(app, platform, version)}.map`;
+  private key(app: string, platform: string, bundleId: string): string {
+    return `${this.prefix}${mapKey(app, platform, bundleId)}.map`;
   }
 
   presignUpload(
     app: string,
     platform: string,
-    version: string,
+    bundleId: string,
     expiresIn: number,
   ): PresignedUpload {
-    const url = this.client.presign(this.key(app, platform, version), {
+    const url = this.client.presign(this.key(app, platform, bundleId), {
       method: "PUT",
       expiresIn,
     });
-    return { key: mapKey(app, platform, version), url, expiresIn };
+    return { key: mapKey(app, platform, bundleId), url, expiresIn };
   }
 
-  async get(app: string, platform: string, version: string): Promise<string | null> {
-    const file = this.client.file(this.key(app, platform, version));
+  async get(app: string, platform: string, bundleId: string): Promise<string | null> {
+    const file = this.client.file(this.key(app, platform, bundleId));
     if (!(await file.exists())) return null;
     return file.text();
   }
 
-  async has(app: string, platform: string, version: string): Promise<boolean> {
-    return this.client.file(this.key(app, platform, version)).exists();
+  async has(app: string, platform: string, bundleId: string): Promise<boolean> {
+    return this.client.file(this.key(app, platform, bundleId)).exists();
   }
 }
 
