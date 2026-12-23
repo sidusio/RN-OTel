@@ -15,7 +15,8 @@ forwards the enriched telemetry downstream.
 
 1. On release, CI calls `POST /api/upload-url` (OIDC-authenticated) for a
    presigned URL, then PUTs the Metro source map straight to object storage as
-   `[app]/[platform]/[bundleId].map`. The map bytes never transit the middleware.
+   `[app]/[platform]/[bundleId].map`. The map bytes never transit the middleware. The
+   bundled upload action strips the source code from the map first.
 2. The RN app points its OTLP exporter here instead of OpenObserve, attaching
    `service.name`, `bundle.id`, and `os.platform` resource attributes. It needs
    no credentials.

@@ -71,7 +71,12 @@ runs:
           exit 1
         fi
 
+        # Symbolication doesn't need the source code. Without it the map takes half the memory to
+        # parse, and the source isn't stored in the bucket.
+        SLIM_MAP=$(mktemp)
+        jq -c 'del(.sourcesContent, .x_facebook_sources, .x_hermes_function_offsets)' "${MAP_FILE}" > "${SLIM_MAP}"
+
         echo "PUTting ${MAP_FILE} to object storage…"
-        curl --fail --show-error --silent -X PUT --upload-file "${MAP_FILE}" "${UPLOAD_URL}"
+        curl --fail --show-error --silent -X PUT --upload-file "${SLIM_MAP}" "${UPLOAD_URL}"
 
         echo "Uploaded ${APP}/${PLATFORM}/${BUNDLE_ID}."
