@@ -9,7 +9,7 @@
 import { config } from "./src/config";
 import { verifyUploadAuth } from "./src/auth";
 import { storage } from "./src/storage";
-import { allowedApp, symbolicatePayload, type OtlpPayload } from "./src/otlp";
+import { allowedApp, stampArrival, symbolicatePayload, type OtlpPayload } from "./src/otlp";
 import { forward } from "./src/forward";
 
 function json(body: unknown, status = 200): Response {
@@ -55,6 +55,7 @@ async function handleIngest(req: Request, signal: "logs" | "traces"): Promise<Re
   try {
     payload = (await req.json()) as OtlpPayload;
     app = allowedApp(payload, config.allowedApps);
+    stampArrival(payload);
   } catch {
     return json({ error: "body is not OTLP/JSON" }, 400);
   }

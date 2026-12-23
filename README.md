@@ -23,6 +23,8 @@ forwards the enriched telemetry downstream.
 3. On ingest, the service loads the matching source map (LRU-cached), rewrites
    each `exception.stacktrace` frame to original source coordinates, and forwards
    the payload with its own OpenObserve token, to a stream named after the app.
+   Logs get the time they arrived, since OpenObserve discards old ones, with the
+   device's own time in `occurred_at`.
 
 Telemetry is never dropped: if a map is missing or symbolication fails, the
 original payload is forwarded unchanged.

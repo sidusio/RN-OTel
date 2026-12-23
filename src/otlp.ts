@@ -33,6 +33,7 @@ interface Span {
   events?: SpanEvent[];
 }
 interface LogRecord {
+  timeUnixNano?: string | number;
   attributes?: KeyValue[];
 }
 interface ScopeSpans {
@@ -93,6 +94,22 @@ export function allowedApp(payload: OtlpPayload, allowedApps: readonly string[])
   const resources = [...(payload.resourceSpans ?? []), ...(payload.resourceLogs ?? [])];
   const [app, ...others] = new Set(resources.map(({ resource }) => resourceInfo(resource).app));
   return app && others.length === 0 && allowedApps.includes(app) ? app : undefined;
+}
+
+/**
+ * Set every log record's time to now, and keep the device's own as `occurred_at`. OpenObserve silently
+ * discards logs over 5 hours old, but apps may send theirs much later, once they're back online.
+ */
+export function stampArrival(payload: OtlpPayload, now = Date.now()): void {
+  for (const { scopeLogs } of payload.resourceLogs ?? []) {
+    for (const { logRecords } of scopeLogs ?? []) {
+      for (const log of logRecords ?? []) {
+        const occurred = new Date(Number(log.timeUnixNano) / 1e6);
+        if (!Number.isNaN(occurred.getTime())) setAttr(log, "occurred_at", occurred.toISOString());
+        log.timeUnixNano = `${now}000000`;
+      }
+    }
+  }
 }
 
 const STACK_KEY = "exception.stacktrace";
