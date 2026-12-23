@@ -11,15 +11,17 @@ const authorization = `Basic ${btoa(`rn-otel:${config.openobserveToken}`)}`;
 
 /**
  * Forward a (symbolicated) OTLP payload to OpenObserve, preserving the signal
- * type. Uses our own token, so apps don't have to ship one that can be extracted.
+ * type. Each app gets its own stream: `default` holds so many fields that OpenObserve packs new
+ * ones into one text field. Uses our own token, so apps don't have to ship one that can be extracted.
  */
 export async function forward(
   signal: Signal,
+  app: string,
   payload: OtlpPayload,
 ): Promise<Response> {
   return fetch(`${config.openobserveUrl}/v1/${signal}`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization },
+    headers: { "content-type": "application/json", authorization, "stream-name": app },
     body: JSON.stringify(payload),
   });
 }

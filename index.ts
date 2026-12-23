@@ -9,7 +9,7 @@
 import { config } from "./src/config";
 import { verifyUploadAuth } from "./src/auth";
 import { storage } from "./src/storage";
-import { isFromAllowedApp, symbolicatePayload, type OtlpPayload } from "./src/otlp";
+import { allowedApp, symbolicatePayload, type OtlpPayload } from "./src/otlp";
 import { forward } from "./src/forward";
 
 function json(body: unknown, status = 200): Response {
@@ -51,14 +51,14 @@ async function handleUploadUrl(req: Request): Promise<Response> {
 
 async function handleIngest(req: Request, signal: "logs" | "traces"): Promise<Response> {
   let payload: OtlpPayload;
-  let allowed: boolean;
+  let app: string | undefined;
   try {
     payload = (await req.json()) as OtlpPayload;
-    allowed = isFromAllowedApp(payload, config.allowedApps);
+    app = allowedApp(payload, config.allowedApps);
   } catch {
     return json({ error: "body is not OTLP/JSON" }, 400);
   }
-  if (!allowed) {
+  if (!app) {
     return json({ error: "service.name is not an allowed app" }, 403);
   }
 
@@ -70,7 +70,7 @@ async function handleIngest(req: Request, signal: "logs" | "traces"): Promise<Re
     console.error("symbolication error:", err);
   }
 
-  const resp = await forward(signal, payload);
+  const resp = await forward(signal, app, payload);
   if (!resp.ok) {
     console.error(`openobserve ${signal} responded ${resp.status}: ${await resp.text()}`);
   }
