@@ -71,9 +71,21 @@ test("forwards to the app's stream with its own token, whatever the client sends
       path: "/api/default/v1/logs",
       stream: "my-app",
       authorization: `Basic ${btoa("rn-otel:o2oi_secret")}`,
-      body: logs("my-app"),
+      body: expect.anything(),
     },
   ]);
+  expect(received[0]!.body.resourceLogs[0].scopeLogs[0].logRecords[0].body).toEqual({ stringValue: "hello" });
+});
+
+test("gives late logs the time they arrived, and keeps when they happened", async () => {
+  const late = logs("my-app");
+  Object.assign(late.resourceLogs[0]!.scopeLogs[0]!.logRecords[0]!, { timeUnixNano: "1700000000123000000" });
+  const before = Date.now();
+  await post("/v1/logs", late);
+
+  const record = received[0]!.body.resourceLogs[0].scopeLogs[0].logRecords[0];
+  expect(Number(record.timeUnixNano.slice(0, -6))).toBeGreaterThanOrEqual(before);
+  expect(record.attributes).toEqual([{ key: "occurred_at", value: { stringValue: "2023-11-14T22:13:20.123Z" } }]);
 });
 
 test("rejects telemetry that isn't from one allowed app", async () => {
