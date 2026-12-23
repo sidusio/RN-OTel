@@ -31,26 +31,26 @@ function memStore(
   entries: Record<string, string>,
 ): import("./src/storage").MapStorage {
   return {
-    async get(app, platform, version) {
-      return entries[mapKey(app, platform, version)] ?? null;
+    async get(app, platform, bundleId) {
+      return entries[mapKey(app, platform, bundleId)] ?? null;
     },
-    async has(app, platform, version) {
-      return mapKey(app, platform, version) in entries;
+    async has(app, platform, bundleId) {
+      return mapKey(app, platform, bundleId) in entries;
     },
-    presignUpload(app, platform, version, expiresIn) {
-      return { key: mapKey(app, platform, version), url: "https://upload.test/put", expiresIn };
+    presignUpload(app, platform, bundleId, expiresIn) {
+      return { key: mapKey(app, platform, bundleId), url: "https://upload.test/put", expiresIn };
     },
   };
 }
 
-function exceptionSpanPayload(app: string, platform: string, version: string, stack: string) {
+function exceptionSpanPayload(app: string, platform: string, bundleId: string, stack: string) {
   return {
     resourceSpans: [
       {
         resource: {
           attributes: [
             { key: "service.name", value: { stringValue: app } },
-            { key: "app.version", value: { stringValue: version } },
+            { key: "bundle.id", value: { stringValue: bundleId } },
             { key: "os.platform", value: { stringValue: platform } },
           ],
         },
@@ -96,8 +96,8 @@ test("symbolicateStack rewrites minified frame coordinates", async () => {
 });
 
 test("symbolicatePayload symbolicates a span exception event in place", async () => {
-  const store = memStore({ [mapKey("checkout", "ios", "1.0.4")]: buildMap() });
-  const payload = exceptionSpanPayload("checkout", "ios", "1.0.4", "at foo (main.jsbundle:1:50)");
+  const store = memStore({ [mapKey("checkout", "ios", "bundle-a")]: buildMap() });
+  const payload = exceptionSpanPayload("checkout", "ios", "bundle-a", "at foo (main.jsbundle:1:50)");
 
   const count = await symbolicatePayload(payload, store);
   expect(count).toBe(1);
@@ -111,12 +111,12 @@ test("symbolicatePayload symbolicates a span exception event in place", async ()
 
 test("symbolicatePayload keys maps per app, so builds don't collide", async () => {
   const store = memStore({
-    [mapKey("checkout", "ios", "1.0.0")]: buildMap("CheckoutScreen.tsx"),
-    [mapKey("wallet", "ios", "1.0.0")]: buildMap("WalletScreen.tsx"),
+    [mapKey("checkout", "ios", "bundle-a")]: buildMap("CheckoutScreen.tsx"),
+    [mapKey("wallet", "ios", "bundle-a")]: buildMap("WalletScreen.tsx"),
   });
 
-  const checkout = exceptionSpanPayload("checkout", "ios", "1.0.0", "at f (main.jsbundle:1:50)");
-  const wallet = exceptionSpanPayload("wallet", "ios", "1.0.0", "at f (main.jsbundle:1:50)");
+  const checkout = exceptionSpanPayload("checkout", "ios", "bundle-a", "at f (main.jsbundle:1:50)");
+  const wallet = exceptionSpanPayload("wallet", "ios", "bundle-a", "at f (main.jsbundle:1:50)");
 
   expect(await symbolicatePayload(checkout, store)).toBe(1);
   expect(await symbolicatePayload(wallet, store)).toBe(1);
@@ -130,6 +130,17 @@ test("symbolicatePayload keys maps per app, so builds don't collide", async () =
   expect(stackOf(wallet)).toContain("WalletScreen.tsx:42:10");
 });
 
+test("symbolicatePayload uses the map of the bundle that reported the error", async () => {
+  const store = memStore({
+    [mapKey("checkout", "android", "store-build")]: buildMap("Before.tsx"),
+    [mapKey("checkout", "android", "update")]: buildMap("After.tsx"),
+  });
+
+  const payload = exceptionSpanPayload("checkout", "android", "update", "at f (index.android.bundle:1:50)");
+  expect(await symbolicatePayload(payload, store)).toBe(1);
+  expect(JSON.stringify(payload)).toContain("After.tsx:42:10");
+});
+
 test("symbolicatePayload leaves payload untouched when no map exists", async () => {
   const store = memStore({}); // nothing uploaded
   const payload = {
@@ -138,7 +149,7 @@ test("symbolicatePayload leaves payload untouched when no map exists", async () 
         resource: {
           attributes: [
             { key: "service.name", value: { stringValue: "checkout" } },
-            { key: "app.version", value: { stringValue: "9.9.9" } },
+            { key: "bundle.id", value: { stringValue: "bundle-a" } },
             { key: "os.platform", value: { stringValue: "android" } },
           ],
         },
@@ -162,14 +173,14 @@ test("symbolicatePayload leaves payload untouched when no map exists", async () 
 });
 
 test("symbolicatePayload skips records missing the app identifier", async () => {
-  const store = memStore({ [mapKey("checkout", "ios", "1.0.4")]: buildMap() });
+  const store = memStore({ [mapKey("checkout", "ios", "bundle-a")]: buildMap() });
   // No service.name/app.name on the resource -> nothing to key a map by.
   const payload = {
     resourceSpans: [
       {
         resource: {
           attributes: [
-            { key: "app.version", value: { stringValue: "1.0.4" } },
+            { key: "bundle.id", value: { stringValue: "bundle-a" } },
             { key: "os.platform", value: { stringValue: "ios" } },
           ],
         },

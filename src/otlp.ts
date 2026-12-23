@@ -2,7 +2,7 @@
 //
 // We only care about two things in an OTLP payload:
 //   1. the resource attributes that identify the build — `service.name`,
-//      `app.version`, and `os.platform` — and
+//      `bundle.id`, and `os.platform` — and
 //   2. any `exception.stacktrace` values (on span events or log records).
 //
 // Everything else is passed through untouched. The payload is mutated in place
@@ -74,7 +74,7 @@ function setAttr(record: { attributes?: KeyValue[] }, key: string, value: string
 
 interface BuildInfo {
   app?: string;
-  version?: string;
+  bundleId?: string;
   platform?: string;
 }
 
@@ -83,7 +83,7 @@ function resourceInfo(resource: Resource | undefined): BuildInfo {
   return {
     // `service.name` is the OTel-standard app identifier; `app.name` is a fallback.
     app: getAttr(attrs, "service.name", "app.name"),
-    version: getAttr(attrs, "app.version", "service.version"),
+    bundleId: getAttr(attrs, "bundle.id"),
     platform: getAttr(attrs, "os.platform", "os.type"),
   };
 }
@@ -110,9 +110,9 @@ async function processRecord(
 ): Promise<boolean> {
   const stackAttr = record.attributes?.find((a) => a.key === STACK_KEY);
   const raw = stackAttr?.value?.stringValue;
-  if (!raw || !info.app || !info.version || !info.platform) return false;
+  if (!raw || !info.app || !info.bundleId || !info.platform) return false;
 
-  const consumer = await getConsumer(info.app, info.platform, info.version, store);
+  const consumer = await getConsumer(info.app, info.platform, info.bundleId, store);
   if (!consumer) return false;
 
   const { stack, mapped } = symbolicateStack(consumer, raw);

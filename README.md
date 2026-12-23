@@ -15,9 +15,10 @@ forwards the enriched telemetry downstream.
 
 1. On release, CI calls `POST /api/upload-url` (OIDC-authenticated) for a
    presigned URL, then PUTs the Metro source map straight to object storage as
-   `[app]/[platform]/[version].map`. The map bytes never transit the middleware.
+   `[app]/[platform]/[bundleId].map`. The map bytes never transit the middleware. The
+   bundled upload action strips the source code from the map first.
 2. The RN app points its OTLP exporter here instead of OpenObserve, attaching
-   `service.name`, `app.version`, and `os.platform` resource attributes. It needs
+   `service.name`, `bundle.id`, and `os.platform` resource attributes. It needs
    no credentials.
 3. On ingest, the service loads the matching source map (LRU-cached), rewrites
    each `exception.stacktrace` frame to original source coordinates, and forwards
@@ -69,7 +70,7 @@ bun run dev            # hot-reload, or: bun run start
 ## API
 
 - `POST /api/upload-url` (CI/CD only) — OIDC-authenticated. Headers `x-app-name`,
-  `x-app-version`, `x-app-platform` (`ios`/`android`). Returns a presigned PUT
+  `x-bundle-id`, `x-app-platform` (`ios`/`android`). Returns a presigned PUT
   URL; CI then PUTs the `.map` bytes directly to it. From GitHub Actions, use the
   bundled `.github/actions/upload-map` action (see
   `.github/workflows/upload-map.example.yml`).
