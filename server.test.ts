@@ -1,0 +1,96 @@
+// Runs the real server against a fake OpenObserve.
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+
+const received: { path: string; authorization: string | null; body: any }[] = [];
+const openobserve = Bun.serve({
+  port: 0,
+  async fetch(req) {
+    received.push({
+      path: new URL(req.url).pathname,
+      authorization: req.headers.get("authorization"),
+      body: await req.json(),
+    });
+    return new Response("{}");
+  },
+});
+
+let server: Bun.Subprocess<"ignore", "pipe", "inherit">;
+let url: string;
+
+beforeAll(async () => {
+  server = Bun.spawn(["bun", "index.ts"], {
+    cwd: import.meta.dir,
+    stdin: "ignore",
+    stdout: "pipe",
+    env: {
+      PATH: process.env.PATH,
+      PORT: "0",
+      MAX_BODY_SIZE: "1000",
+      ALLOWED_APPS: "my-app",
+      S3_BUCKET: "test-bucket",
+      OIDC_ALLOWED_OWNERS: "my-org",
+      OPENOBSERVE_URL: `http://localhost:${openobserve.port}/api/default`,
+      OPENOBSERVE_TOKEN: "o2oi_secret",
+    },
+  });
+  for await (const chunk of server.stdout) {
+    const port = new TextDecoder().decode(chunk).match(/listening on :(\d+)/)?.[1];
+    if (port) {
+      url = `http://localhost:${port}`;
+      break;
+    }
+  }
+});
+beforeEach(() => void (received.length = 0));
+afterAll(() => {
+  server.kill();
+  openobserve.stop(true);
+});
+
+function logs(app: string, body = "hello") {
+  return {
+    resourceLogs: [
+      {
+        resource: { attributes: [{ key: "service.name", value: { stringValue: app } }] },
+        scopeLogs: [{ logRecords: [{ body: { stringValue: body } }] }],
+      },
+    ],
+  };
+}
+
+const post = (path: string, body: unknown, headers = {}) =>
+  fetch(url + path, { method: "POST", body: JSON.stringify(body), headers });
+
+test("forwards with its own token, whatever the client sends", async () => {
+  const response = await post("/v1/logs", logs("my-app"), { authorization: "Basic client" });
+
+  expect(response.status).toBe(202);
+  expect(received).toEqual([
+    {
+      path: "/api/default/v1/logs",
+      authorization: `Basic ${btoa("rn-otel:o2oi_secret")}`,
+      body: logs("my-app"),
+    },
+  ]);
+});
+
+test("rejects telemetry that isn't from an allowed app", async () => {
+  const mixed = { resourceLogs: [...logs("my-app").resourceLogs, ...logs("other").resourceLogs] };
+
+  for (const body of [logs("other"), mixed, {}]) {
+    expect((await post("/v1/logs", body)).status).toBe(403);
+  }
+  expect(received).toEqual([]);
+});
+
+test("rejects bodies that aren't OTLP", async () => {
+  for (const body of [null, { resourceLogs: 1 }, { resourceLogs: [null] }]) {
+    expect((await post("/v1/logs", body)).status).toBe(400);
+  }
+  expect(received).toEqual([]);
+});
+
+test("rejects requests over the size limit", async () => {
+  expect((await post("/v1/logs", logs("my-app", "x".repeat(1000)))).status).toBe(413);
+  expect(received).toEqual([]);
+});

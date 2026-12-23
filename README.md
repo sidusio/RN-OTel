@@ -17,11 +17,11 @@ forwards the enriched telemetry downstream.
    presigned URL, then PUTs the Metro source map straight to object storage as
    `[app]/[platform]/[version].map`. The map bytes never transit the middleware.
 2. The RN app points its OTLP exporter here instead of OpenObserve, attaching
-   `service.name`, `app.version`, and `os.platform` resource attributes plus its
-   own OpenObserve `Authorization` header.
+   `service.name`, `app.version`, and `os.platform` resource attributes. It needs
+   no credentials.
 3. On ingest, the service loads the matching source map (LRU-cached), rewrites
    each `exception.stacktrace` frame to original source coordinates, and forwards
-   the payload — passing the client's `Authorization` header straight through.
+   the payload with its own OpenObserve token.
 
 Telemetry is never dropped: if a map is missing or symbolication fails, the
 original payload is forwarded unchanged.
@@ -33,8 +33,11 @@ original payload is forwarded unchanged.
   allowlists before returning a short-lived presigned PUT URL. Nothing secret is
   stored server-side. At least one allowlist is required or the service refuses
   to start. Defaults target GitHub Actions; override `OIDC_*` for any issuer.
-- **Ingestion** forwards the client's own `Authorization` header downstream, so
-  the middleware never holds OpenObserve credentials.
+- **Ingestion** is open: a key shipped in an app can be extracted, so it wouldn't
+  keep anyone out. The middleware holds an OpenObserve ingestion token, which can
+  write to any stream but not read, and only exposes logs and traces. Telemetry
+  whose `service.name` isn't in `ALLOWED_APPS` is rejected, which stops stray
+  traffic but not someone who knows the name.
 
 ## Setup
 
@@ -47,6 +50,8 @@ bun run dev            # hot-reload, or: bun run start
 | Env var | Purpose |
 | --- | --- |
 | `PORT` | Listen port (default `4318`). |
+| `ALLOWED_APPS` | `service.name` of each app that may send telemetry (comma-sep). **Required.** |
+| `MAX_BODY_SIZE` | Largest telemetry request accepted, bytes (default 1 MiB). |
 | `CACHE_MAX` | Max parsed maps kept in memory (default `32`). |
 | `CACHE_TTL` | Cached map lifetime before re-read, seconds (default `300`). |
 | `UPLOAD_URL_TTL` | Presigned upload URL lifetime, seconds (default `300`). |
@@ -59,6 +64,7 @@ bun run dev            # hot-reload, or: bun run start
 | `OIDC_AUDIENCE` | Expected `aud` claim (default `rn-otel-map-upload`). |
 | `OIDC_ALLOWED_REPOSITORIES` / `OIDC_ALLOWED_OWNERS` / `OIDC_ALLOWED_SUBJECTS` | Upload allowlists (comma-sep). **At least one required.** |
 | `OPENOBSERVE_URL` | Downstream base URL, e.g. `.../api/default`. **Required.** |
+| `OPENOBSERVE_TOKEN` | Organisation ingestion token (`o2oi_…`). **Required.** |
 
 ## API
 

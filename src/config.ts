@@ -23,11 +23,20 @@ if (allowedRepositories.length + allowedOwners.length + allowedSubjects.length =
   );
 }
 
+// Ingestion has no login, so it only takes telemetry from apps we know.
+const allowedApps = list("ALLOWED_APPS");
+if (allowedApps.length === 0) {
+  throw new Error("Set ALLOWED_APPS to the service.name of each app that may send telemetry");
+}
+
 // Source maps live in S3-compatible object storage; the service is stateless.
 const bucket = env.S3_BUCKET;
 
 export const config = {
   port: Number(env.PORT ?? 4318),
+  allowedApps,
+  // Largest telemetry request accepted (bytes).
+  maxBodySize: Number(env.MAX_BODY_SIZE ?? 1024 * 1024),
   cacheMax: Number(env.CACHE_MAX ?? 32),
   // How long a parsed map stays cached before it's re-read from storage
   // (seconds). Bounds staleness after a re-upload without any explicit purge.
@@ -58,8 +67,9 @@ export const config = {
   },
 
   // Downstream OpenObserve OTLP base URL, e.g. https://oo.example.com/api/default
-  // The client's own Authorization header is forwarded through on ingest.
   openobserveUrl: required("OPENOBSERVE_URL").replace(/\/$/, ""),
+  // An organisation ingestion token (o2oi_…): it can write to any stream, but not read.
+  openobserveToken: required("OPENOBSERVE_TOKEN"),
 } as const;
 
 export type Config = typeof config;

@@ -6,22 +6,20 @@ import type { OtlpPayload } from "./otlp";
 // OTLP/HTTP signal -> OpenObserve path suffix.
 type Signal = "logs" | "traces";
 
+// OpenObserve identifies an ingestion token by the password alone; the user is only a label.
+const authorization = `Basic ${btoa(`rn-otel:${config.openobserveToken}`)}`;
+
 /**
  * Forward a (symbolicated) OTLP payload to OpenObserve, preserving the signal
- * type. The client's own Authorization header is forwarded through, so the
- * middleware never holds OpenObserve credentials.
+ * type. Uses our own token, so apps don't have to ship one that can be extracted.
  */
 export async function forward(
   signal: Signal,
   payload: OtlpPayload,
-  clientAuthorization: string | null,
 ): Promise<Response> {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (clientAuthorization) headers.authorization = clientAuthorization;
-
   return fetch(`${config.openobserveUrl}/v1/${signal}`, {
     method: "POST",
-    headers,
+    headers: { "content-type": "application/json", authorization },
     body: JSON.stringify(payload),
   });
 }
